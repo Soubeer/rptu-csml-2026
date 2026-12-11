@@ -1,0 +1,7 @@
+data/raw/
+results/bayes_draws_*.npz
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+# the course repo ignores every CSV; keep this project's small result tables
+!*.csv
