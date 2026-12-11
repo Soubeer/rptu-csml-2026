@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuild everything from scratch: download -> labels -> rainfall -> features -> models -> evaluation.
+# Rebuild from scratch: download -> labels -> rainfall -> features -> models -> evaluation.
 # Takes ~30-45 min, most of it downloading ~7 GB of rainfall maps.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -17,5 +17,3 @@ python src/build_rainfall.py
 python src/build_features.py
 python src/run_baselines.py
 python src/bootstrap_compare.py
-python src/run_bayes.py h1 30000
-python src/run_calibration.py
