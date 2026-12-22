@@ -1,12 +1,3 @@
-"""Are the differences between forecasts real? District-level block bootstrap.
-
-Resamples whole districts (with replacement) from the test set, so the
-correlation between a district's forecasts over time is respected, and reports
-the Brier score difference (model minus reference) with a 95% interval.
-Negative difference = model is better.
-
-Usage: python src/bootstrap_compare.py
-"""
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -17,7 +8,6 @@ PAIRS = [("p_gbm_rain_platt", "p_fewsnet"), ("p_gbm_rain_platt", "p_fewsnet_prob
          ("p_gbm_rain_platt", "p_gbm_hist_platt"), ("p_gbm_rain_platt", "p_gbm_rain"),
          ("p_gbm_rain_platt", "p_markov")]
 
-
 def boot(df, a, b, B=1000, seed=0):
     rng = np.random.default_rng(seed)
     d = (df[a] - df.y) ** 2 - (df[b] - df.y) ** 2
@@ -26,7 +16,6 @@ def boot(df, a, b, B=1000, seed=0):
     idx = rng.integers(0, len(g), size=(B, len(g)))
     est = s[idx].sum(1) / c[idx].sum(1)
     return d.mean(), np.quantile(est, 0.025), np.quantile(est, 0.975)
-
 
 if __name__ == "__main__":
     rows = []

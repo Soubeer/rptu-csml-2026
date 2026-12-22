@@ -1,0 +1,29 @@
+horizon,subset,label,0.1,0.2,0.3,0.5
+h1,all,Bayes v2 (rolling grp),0.4093,0.6243,0.7289,0.6295
+h1,all,Ensemble (Hybrid+Bayes),0.432,0.6354,0.742,0.6543
+h1,all,FEWS NET (categorical),0.2352,0.6212,0.7499,0.6739
+h1,all,FEWS NET (prob),0.2899,0.5401,0.674,0.6319
+h1,all,GBM+Rain (rolling grp),0.4236,0.5757,0.6943,0.5978
+h1,all,GBM+Rain (static Platt),0.4725,0.5657,0.6665,0.5425
+h1,all,Hybrid (rolling grp),0.4468,0.6319,0.7326,0.6477
+h1,onset (now<3),Bayes v2 (rolling grp),0.418,0.2387,0.1541,0.0884
+h1,onset (now<3),Ensemble (Hybrid+Bayes),0.444,0.27,0.2148,0.137
+h1,onset (now<3),FEWS NET (categorical),0.2964,0.2801,0.2591,0.1921
+h1,onset (now<3),FEWS NET (prob),0.3242,0.1734,0.1094,0.1768
+h1,onset (now<3),GBM+Rain (rolling grp),0.4344,0.1167,0.0088,-0.0073
+h1,onset (now<3),GBM+Rain (static Platt),0.49,0.1229,0.0175,-0.0011
+h1,onset (now<3),Hybrid (rolling grp),0.4608,0.2658,0.203,0.1815
+h2,all,Bayes v2 (rolling grp),0.4573,0.5918,0.6895,0.5559
+h2,all,Ensemble (Hybrid+Bayes),0.4903,0.5902,0.7103,0.5715
+h2,all,FEWS NET (categorical),0.1055,0.5577,0.7084,0.6142
+h2,all,FEWS NET (prob),0.2448,0.4734,0.6537,0.3509
+h2,all,GBM+Rain (rolling grp),0.4577,0.522,0.651,0.5057
+h2,all,GBM+Rain (static Platt),0.452,0.4953,0.5627,0.3516
+h2,all,Hybrid (rolling grp),0.4595,0.5682,0.6943,0.5505
+h2,onset (now<3),Bayes v2 (rolling grp),0.5114,0.3413,0.2247,0.062
+h2,onset (now<3),Ensemble (Hybrid+Bayes),0.5443,0.3305,0.282,0.105
+h2,onset (now<3),FEWS NET (categorical),0.3046,0.3578,0.2933,0.0871
+h2,onset (now<3),FEWS NET (prob),0.3326,0.268,0.2551,0.0016
+h2,onset (now<3),GBM+Rain (rolling grp),0.5017,0.1919,0.0798,0.0383
+h2,onset (now<3),GBM+Rain (static Platt),0.4968,0.2282,0.0853,0.0281
+h2,onset (now<3),Hybrid (rolling grp),0.5041,0.2882,0.2396,0.0869

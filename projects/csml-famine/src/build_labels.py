@@ -1,13 +1,3 @@
-"""Build the forecasting panel from the World Bank harmonized FEWS NET data.
-
-One row = one district (admin_code) at one FEWS NET report date (the forecast origin).
-Targets: IPC phase at the next report (horizon h1, ~3-4 months ahead) and at the
-report after that (h2, ~6-8 months ahead), plus binary "Phase 3+" versions.
-FEWS NET's own near-term / medium-term projections made at the origin are kept
-as the expert benchmark for h1 / h2.
-
-Usage: python src/build_labels.py
-"""
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -16,15 +6,11 @@ ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw" / "fews_harmonized.csv"
 OUT = ROOT / "data" / "processed" / "labels_panel.parquet"
 
-
 def main():
     df = pd.read_csv(RAW, low_memory=False)
     df["date"] = pd.to_datetime(df["year"].astype(str) + "-" + df["month"].astype(str) + "-01")
     df = df.sort_values(["admin_code", "date"]).reset_index(drop=True)
 
-    # The report calendar is global (same dates for every district), so "next report"
-    # is defined on the global list of report dates. A missing report for one district
-    # then shows up as a missing target, not as a silent shift.
     dates = np.sort(df["date"].unique())
     nxt = {d: dates[i + 1] if i + 1 < len(dates) else pd.NaT for i, d in enumerate(dates)}
     nxt2 = {d: dates[i + 2] if i + 2 < len(dates) else pd.NaT for i, d in enumerate(dates)}
@@ -48,7 +34,6 @@ def main():
     for h in ["h1", "h2"]:
         df[f"y3_{h}"] = np.where(df[f"ipc_{h}"].notna(), (df[f"ipc_{h}"] >= 3).astype(float), np.nan)
     df["ipc3_now"] = np.where(df["fews_ipc"].notna(), (df["fews_ipc"] >= 3).astype(float), np.nan)
-    # Expert benchmark: FEWS NET projections issued at the origin.
     df["fews_y3_h1"] = np.where(df["fews_proj_near"].notna(), (df["fews_proj_near"] >= 3).astype(float), np.nan)
     df["fews_y3_h2"] = np.where(df["fews_proj_med"].notna(), (df["fews_proj_med"] >= 3).astype(float), np.nan)
 
@@ -66,7 +51,6 @@ def main():
         v = out[out[f"y3_{h}"].notna() & out["fews_ipc"].notna()]
         print(f"{h}: usable rows {len(v):,}, Phase3+ rate {v[f'y3_{h}'].mean():.3f}, "
               f"onsets (now<3 -> 3+) {((v.fews_ipc < 3) & (v[f'y3_{h}'] == 1)).sum():,}")
-
 
 if __name__ == "__main__":
     main()

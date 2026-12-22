@@ -1,12 +1,3 @@
-"""Aggregate CHIRPS v3 monthly rainfall to FEWS NET districts.
-
-Each district polygon is rasterized once onto the 0.05 deg CHIRPS grid; monthly
-district means are then a fast np.bincount over that label raster. Districts too
-small to contain a pixel centre fall back to the pixel under a point inside them.
-
-Output: data/processed/rain_monthly.parquet  (admin_code, date, rain_mm)
-Usage: python src/build_rainfall.py
-"""
 from pathlib import Path
 import re
 import numpy as np
@@ -20,7 +11,6 @@ ROOT = Path(__file__).resolve().parents[1]
 CHIRPS_DIR = ROOT / "data" / "raw" / "chirps"
 SHP = ROOT / "data" / "raw" / "boundaries" / "FEWS_Admin_LZ_v3.shp"
 OUT = ROOT / "data" / "processed" / "rain_monthly.parquet"
-
 
 def main():
     files = sorted(CHIRPS_DIR.glob("chirps-v3.0.*.tif"))
@@ -55,7 +45,7 @@ def main():
         y, m = map(int, re.search(r"(\d{4})\.(\d{2})\.tif$", f.name).groups())
         with rasterio.open(f) as src:
             a = src.read(1, window=win).astype("float64")
-        valid = (a >= 0).ravel()                      # -9999 = no data
+        valid = (a >= 0).ravel()
         s = np.bincount(flat[valid], weights=a.ravel()[valid], minlength=n)
         c = np.bincount(flat[valid], minlength=n)
         mean = np.divide(s, c, out=np.full(n, np.nan), where=c > 0)
@@ -69,7 +59,6 @@ def main():
     out.to_parquet(OUT, index=False)
     print(f"months {out.date.nunique()} ({out.date.min():%Y-%m}..{out.date.max():%Y-%m}), "
           f"rows {len(out):,}, missing {out.rain_mm.isna().mean():.4f}")
-
 
 if __name__ == "__main__":
     main()

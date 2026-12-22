@@ -1,31 +1,3 @@
-"""Baselines, first ML models, recalibration and evaluation.
-
-Task: at each FEWS NET report date (origin), predict P(district is in IPC Phase 3+)
-at the next report (h1, ~4 months) and the one after (h2, ~8 months).
-
-Time-based split on the origin date, with a purge so no training target falls
-inside a later period:
-  train  : origins 2009-2018   (targets must be < 2019-01-01)
-  calib  : origins 2019-2020   (used only to fit recalibration maps; targets < 2021-01-01)
-  test   : origins 2021-2026
-
-Forecasts compared:
-  persistence      : 1 if Phase 3+ now, else 0            (categorical)
-  fewsnet          : 1 if FEWS NET projection >= 3, else 0 (categorical, the expert benchmark)
-  climatology      : district's Phase-3+ rate in training years (shrunk to country rate)
-  markov           : P(Phase 3+ later | phase now, country), estimated on train
-  fewsnet_prob     : P(Phase 3+ later | FEWS NET projected phase, country), estimated on train
-  logit_hist       : logistic regression, history + season + country
-  logit_rain       : + rainfall anomalies (satellite)
-  gbm_hist         : LightGBM, history only (ablation: what does rainfall add?)
-  gbm_rain         : LightGBM, history + rainfall
-  gbm_rain_fews    : LightGBM, history + rainfall + FEWS NET projection (hybrid)
-  *_platt / *_iso  : the ML models recalibrated on the calib period
-
-Outputs: results/metrics_h{1,2}.csv, reliability plots, results/test_predictions_h{1,2}.parquet,
-         results/calib_predictions_h{1,2}.parquet
-Usage: python src/run_baselines.py
-"""
 from pathlib import Path
 import warnings
 import numpy as np
@@ -47,12 +19,12 @@ R.mkdir(exist_ok=True)
 SEED = 0
 
 RAIN = ["rain_z1", "rain_z3", "rain_z6", "rain_z12", "rain_pct3", "rain_pct6"]
+SPATIAL = ["neighbor_ipc_mean", "neighbor_crisis_share"]
+NDVI = ["ndvi_z1", "ndvi_z3"]
 GAP_OK = {"h1": (3, 5), "h2": (6, 9)}
 PROJ = {"h1": "fews_proj_near", "h2": "fews_proj_med"}
 HIST = ["ipc_now", "ipc_prev_f", "delta_ipc", "ha", "m_sin", "m_cos", "log_pop"]
 
-
-# ---------------------------------------------------------------- metrics
 def ece(y, p, bins=10):
     edges = np.linspace(0, 1, bins + 1)
     idx = np.clip(np.digitize(p, edges) - 1, 0, bins - 1)
@@ -62,7 +34,6 @@ def ece(y, p, bins=10):
         if m.any():
             e += m.mean() * abs(y[m].mean() - p[m].mean())
     return e
-
 
 def scores(y, p, clim_brier=None):
     y = np.asarray(y); p = np.clip(np.asarray(p, float), 1e-6, 1 - 1e-6)
@@ -75,8 +46,6 @@ def scores(y, p, clim_brier=None):
         out["bss_vs_clim"] = 1 - out["brier"] / clim_brier
     return out
 
-
-# ---------------------------------------------------------------- data
 def load(h):
     df = pd.read_parquet(P / "model_table.parquet")
     y = f"y3_{h}"
@@ -99,29 +68,31 @@ def load(h):
     for c in RAIN:
         df[c + "_miss"] = df[c].isna().astype(int)
         df[c] = df[c].fillna(0.0 if "z" in c else 100.0)
+    if "neighbor_ipc_mean" in df.columns:
+        df["neighbor_miss"] = df["neighbor_ipc_mean"].isna().astype(int)
+        df["neighbor_ipc_mean"] = df["neighbor_ipc_mean"].fillna(df["ipc_now"])
+        df["neighbor_crisis_share"] = df["neighbor_crisis_share"].fillna(df["ipc3_now"])
+    for c in NDVI:
+        if c in df.columns:
+            df[c + "_miss"] = df[c].isna().astype(int)
+            df[c] = df[c].fillna(0.0)
     return df
 
-
-# ---------------------------------------------------------------- simple baselines
 def table_prob(train, test, keys, alpha=1.0, prior=None):
-    """Empirical P(y=1 | keys) from train with additive smoothing toward a prior."""
     prior = train["y"].mean() if prior is None else prior
     g = train.groupby(keys)["y"].agg(["sum", "count"])
     g["p"] = (g["sum"] + alpha * prior) / (g["count"] + alpha)
     return test.join(g["p"], on=keys)["p"].fillna(prior).to_numpy()
 
-
 def climatology(train, test):
     ctry = train.groupby("country")["y"].mean()
     d = train.groupby(["country", "admin_code"])["y"].agg(["sum", "count"]).reset_index()
-    k = 5.0  # pseudo-observations pulled toward the country rate
+    k = 5.0
     d["p"] = (d["sum"] + k * d["country"].map(ctry)) / (d["count"] + k)
     p = test.merge(d[["admin_code", "p"]], on="admin_code", how="left")["p"]
     p = p.fillna(test["country"].map(ctry).reset_index(drop=True)).fillna(train["y"].mean())
     return p.to_numpy()
 
-
-# ---------------------------------------------------------------- ML models
 def design(df, cols, countries):
     X = df[cols].astype(float).copy()
     for c in countries[1:]:
@@ -130,14 +101,12 @@ def design(df, cols, countries):
         X[f"ipc_eq{k}"] = (df["ipc_now"] == k).astype(float)
     return X
 
-
 def fit_logit(tr, te_list, cols):
     countries = sorted(tr["country"].unique())
     Xtr = design(tr, cols, countries)
     sc = StandardScaler().fit(Xtr)
     m = LogisticRegression(C=1.0, max_iter=2000).fit(sc.transform(Xtr), tr["y"])
     return [m.predict_proba(sc.transform(design(te, cols, countries)))[:, 1] for te in te_list]
-
 
 def fit_gbm(tr, te_list, cols):
     cats = sorted(tr["country"].unique())
@@ -146,7 +115,6 @@ def fit_gbm(tr, te_list, cols):
         x = d[cols].copy()
         x["country"] = pd.Categorical(d["country"], categories=cats)
         return x
-    # early stopping on the last training year (still strictly before calib)
     last = tr.date.dt.year == tr.date.dt.year.max()
     m = lgb.LGBMClassifier(n_estimators=2000, learning_rate=0.03, num_leaves=31,
                            min_child_samples=100, subsample=0.8, subsample_freq=1,
@@ -155,22 +123,17 @@ def fit_gbm(tr, te_list, cols):
           eval_metric="binary_logloss", callbacks=[lgb.early_stopping(100, verbose=False)])
     return [m.predict_proba(X(te))[:, 1] for te in te_list], m
 
-
 def logit(p):
     p = np.clip(p, 1e-6, 1 - 1e-6)
     return np.log(p / (1 - p))
-
 
 def platt(p_cal, y_cal, p_test):
     m = LogisticRegression(C=1e6).fit(logit(p_cal).reshape(-1, 1), y_cal)
     return m.predict_proba(logit(p_test).reshape(-1, 1))[:, 1]
 
-
 def isotonic(p_cal, y_cal, p_test):
     return IsotonicRegression(out_of_bounds="clip", y_min=1e-4, y_max=1 - 1e-4).fit(p_cal, y_cal).predict(p_test)
 
-
-# ---------------------------------------------------------------- plotting
 def reliability_plot(y, preds, title, path, bins=10):
     fig, ax = plt.subplots(figsize=(5.2, 5))
     ax.plot([0, 1], [0, 1], color="0.6", lw=1, ls="--")
@@ -190,8 +153,6 @@ def reliability_plot(y, preds, title, path, bins=10):
     ax.set_xlim(0, 1); ax.set_ylim(0, 1)
     fig.tight_layout(); fig.savefig(path, dpi=150); plt.close(fig)
 
-
-# ---------------------------------------------------------------- main
 def run(h):
     df = load(h)
     tr, ca, te = (df[df.split == s].copy().reset_index(drop=True) for s in ("train", "calib", "test"))
@@ -210,12 +171,22 @@ def run(h):
                                                           ["country", "proj"]), preds["markov"])
 
     rain = RAIN + [c + "_miss" for c in RAIN]
-    for name, cols in [("logit_hist", HIST), ("logit_rain", HIST + rain)]:
+    spatial = SPATIAL + ["neighbor_miss"] if "neighbor_ipc_mean" in tr.columns else []
+    ndvi = [c for c in NDVI if c in tr.columns] + [c + "_miss" for c in NDVI if c in tr.columns]
+    for name, cols in [("logit_hist", HIST), ("logit_rain", HIST + rain + spatial + ndvi)]:
         pc, pt = fit_logit(tr, [ca, te], cols)
         preds[name], cal_preds[name] = pt, pc
         preds[name + "_platt"] = platt(pc, ca.y, pt)
 
-    for name, cols in [("gbm_hist", HIST), ("gbm_rain", HIST + rain), ("gbm_rain_fews", HIST + rain + ["proj"])]:
+    gbm_specs = [
+        ("gbm_hist", HIST),
+        ("gbm_hist_spatial", HIST + spatial),
+        ("gbm_rain", HIST + rain + spatial + ndvi),
+        ("gbm_rain_fews", HIST + rain + spatial + ndvi + ["proj"]),
+    ]
+    for name, cols in gbm_specs:
+        if name == "gbm_hist_spatial" and not spatial:
+            continue
         (pc, pt), model = fit_gbm(tr, [ca, te], cols)
         preds[name], cal_preds[name] = pt, pc
         preds[name + "_platt"] = platt(pc, ca.y, pt)
@@ -223,6 +194,10 @@ def run(h):
         if name == "gbm_rain":
             imp = pd.Series(model.booster_.feature_importance("gain"), index=model.booster_.feature_name())
             (imp / imp.sum()).sort_values(ascending=False).round(4).to_csv(R / f"gbm_importance_{h}.csv")
+        if name == "gbm_rain_fews":
+            model.booster_.save_model(str(P / f"gbm_hybrid_{h}.txt"))
+            imp = pd.Series(model.booster_.feature_importance("gain"), index=model.booster_.feature_name())
+            (imp / imp.sum()).sort_values(ascending=False).round(4).to_csv(R / f"gbm_hybrid_importance_{h}.csv")
 
     y = te["y"].to_numpy()
     onset = (te["ipc_now"] < 3).to_numpy()
@@ -255,7 +230,6 @@ def run(h):
         cal["p_" + k] = p
     cal.to_parquet(R / f"calib_predictions_{h}.parquet", index=False)
     return met
-
 
 if __name__ == "__main__":
     for h in ("h1", "h2"):

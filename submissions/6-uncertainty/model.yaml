@@ -1,0 +1,13 @@
+team: 6-uncertainty
+data_sources: CHIRPS v3.0 monthly rainfall (2000-2026), MODIS MOD13A3 monthly NDVI
+  (2002-2026), truth_train.csv historical IPC phases (up to 2024-10), areas_simplified.geojson
+  queen-contiguity neighbor features, fewsnet_projections.csv (strictly reporting_date
+  < forecast_date)
+method: 50/50 logit-pool ensemble of ordinal cumulative LightGBM and regularized ordinal
+  logistic regression (P(phase>=k), k=2..5), with causal spatial spillover, shrunk
+  area climatology, and lagged CHIRPS rainfall anomalies; floored at 0.001
+uses_fewsnet_projections: 'yes'
+notes: Trained strictly on truth_train.csv (target_month <= 2024-10) and rainfall
+  ending strictly before each forecast_date. CHIRPS v3.0 monthly files are final historical
+  products mapped from FEWS_Admin_LZ_v3 polygons to task fnids. Pre-2025 validation
+  (2023-2024) RPS=0.1421.

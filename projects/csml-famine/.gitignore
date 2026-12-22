@@ -1,7 +1,11 @@
 data/raw/
+data/processed/
+report/
 results/bayes_draws_*.npz
+results/bayes_v2_draws_*.npz
+results/*.parquet
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
-# the course repo ignores every CSV; keep this project's small result tables
+.DS_Store
 !*.csv
